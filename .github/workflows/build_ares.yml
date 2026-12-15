@@ -1,24 +1,82 @@
 name: Build Redmi K40G SukiSU
 on:
-workflow_dispatch:
+  workflow_dispatch:
 jobs:
-build:
-runs-on: ubuntu-22.04
-steps:
-- name: Install build dependencies
-run: "sudo apt-get update && sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python2 python3 unzip wget zip"
-- name: Clone kernel source
-run: "git clone --depth=1 https://github.com/cooollawf/Redmi-ares-K40G-4.14.186-Stardust-Kernel-ReSukiSU.git kernel && cd kernel && DEFCONFIG_NAME=(ls arch/arm64/configs/*ares* 2>/dev/null | head -n 1 | xargs basename) && echo \"DEFCONFIG_NAME={DEFCONFIG_NAME:-ares_defconfig}" >> "GITHUB_ENV\""
-- name: Download toolchains
-run: "mkdir -p toolchains/clang toolchains/gcc64 toolchains/gcc32 && wget -q https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android12-release/clang-r416183b.tar.gz -O clang.tar.gz && tar -xzf clang.tar.gz -C toolchains/clang && rm clang.tar.gz && git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git toolchains/gcc64 && git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9.git toolchains/gcc32"
-- name: Integrate SukiSU
-run: "cd kernel && (curl -LSs https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/builtin/kernel/setup.sh | bash -s builtin || curl -LSs https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/builtin/kernel/setup.sh | bash -s builtin) && DEFCONFIG_PATH=\"arch/arm64/configs/{DEFCONFIG_NAME}" && printf '\nCONFIG_KSU=y\nCONFIG_KSU_KPROBE_HOOK=n\nCONFIG_KPROBES=n\nCONFIG_OVERLAY_FS=y\nCONFIG_MODULES=y\nCONFIG_MODULE_UNLOAD=y\n' >> "$DEFCONFIG_PATH""
-- name: Build kernel
-run: "cd kernel && export PATH="$GITHUB_WORKSPACE/toolchains/clang/bin:$GITHUB_WORKSPACE/toolchains/gcc64/bin:GITHUB_WORKSPACE/toolchains/gcc32/bin:$PATH\" && export ARCH=arm64 SUBARCH=arm64 && make O=out ARCH=arm64 \"${DEFCONFIG_NAME}\" && make -j(nproc --all) O=out ARCH=arm64 SUBARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-android- CROSS_COMPILE_ARM32=arm-linux-androideabi- AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip"
-- name: Package artifacts
-run: "mkdir -p release && (cp kernel/out/arch/arm64/boot/Image.gz-dtb release/ 2>/dev/null || cp kernel/out/arch/arm64/boot/Image.gz release/) && (cp kernel/out/arch/arm64/boot/dtbo.img release/ 2>/dev/null || true) && git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3 && rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/modules AnyKernel3/patch AnyKernel3/ramdisk && cp release/Image.gz* AnyKernel3/ && sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh && sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' AnyKernel3/anykernel.sh && sed -i 's/is_slot_device=0;/is_slot_device=1;/g' AnyKernel3/anykernel.sh && (cd AnyKernel3 && zip -r9 "$GITHUB_WORKSPACE/release/K40G-ares-4.14.186-SukiSU-AnyKernel3.zip" )"
-- name: Upload artifacts
-uses: actions/upload-artifact@v4
-with:
-name: K40G-ares-SukiSU
-path: release/
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python2 python3 unzip wget zip
+
+      - name: Clone kernel source
+        run: |
+          git clone --depth=1 https://github.com/cooollawf/Redmi-ares-K40G-4.14.186-Stardust-Kernel-ReSukiSU.git kernel
+          cd kernel
+          DEFCONFIG_NAME=$(ls arch/arm64/configs/*ares* 2>/dev/null | head -n 1 | xargs basename)
+          echo "DEFCONFIG_NAME=${DEFCONFIG_NAME:-ares_defconfig}" >> "$GITHUB_ENV"
+
+      - name: Download toolchains
+        run: |
+          mkdir -p toolchains/clang toolchains/gcc64 toolchains/gcc32
+          wget -q https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android12-release/clang-r416183b.tar.gz -O clang.tar.gz
+          tar -xzf clang.tar.gz -C toolchains/clang
+          rm clang.tar.gz
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git toolchains/gcc64
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9.git toolchains/gcc32
+
+      - name: Integrate SukiSU
+        run: |
+          cd kernel
+          curl -LSs https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/builtin/kernel/setup.sh | bash -s builtin || curl -LSs https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/builtin/kernel/setup.sh | bash -s builtin
+          DEFCONFIG_PATH="arch/arm64/configs/${DEFCONFIG_NAME}"
+          cat << 'EOF' >> "$DEFCONFIG_PATH"
+
+          CONFIG_KSU=y
+          CONFIG_KSU_KPROBE_HOOK=n
+          CONFIG_KPROBES=n
+          CONFIG_OVERLAY_FS=y
+          CONFIG_MODULES=y
+          CONFIG_MODULE_UNLOAD=y
+          EOF
+
+      - name: Build kernel
+        run: |
+          cd kernel
+          export PATH="$GITHUB_WORKSPACE/toolchains/clang/bin:$GITHUB_WORKSPACE/toolchains/gcc64/bin:$GITHUB_WORKSPACE/toolchains/gcc32/bin:$PATH"
+          export ARCH=arm64
+          export SUBARCH=arm64
+          make O=out ARCH=arm64 "${DEFCONFIG_NAME}"
+          make -j$(nproc --all) O=out \
+            ARCH=arm64 \
+            SUBARCH=arm64 \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-android- \
+            CROSS_COMPILE_ARM32=arm-linux-androideabi- \
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            STRIP=llvm-strip
+
+      - name: Package artifacts
+        run: |
+          mkdir -p release
+          cp kernel/out/arch/arm64/boot/Image.gz-dtb release/ 2>/dev/null || cp kernel/out/arch/arm64/boot/Image.gz release/
+          cp kernel/out/arch/arm64/boot/dtbo.img release/ 2>/dev/null || true
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+          rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/modules AnyKernel3/patch AnyKernel3/ramdisk
+          cp release/Image.gz* AnyKernel3/
+          sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
+          sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' AnyKernel3/anykernel.sh
+          sed -i 's/is_slot_device=0;/is_slot_device=1;/g' AnyKernel3/anykernel.sh
+          cd AnyKernel3
+          zip -r9 "$GITHUB_WORKSPACE/release/K40G-ares-4.14.186-SukiSU-AnyKernel3.zip" *
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: K40G-ares-SukiSU
+          path: release/*
