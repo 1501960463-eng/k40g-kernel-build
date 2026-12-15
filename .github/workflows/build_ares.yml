@@ -8,7 +8,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python2 python3 unzip wget zip zstd
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python2 python3 unzip wget zip zstd tar
 
       - name: Clone kernel source
         run: |
@@ -17,9 +17,12 @@ jobs:
           DEFCONFIG_NAME=$(ls arch/arm64/configs/*ares* 2>/dev/null | head -n 1 | xargs basename)
           echo "DEFCONFIG_NAME=${DEFCONFIG_NAME:-ares_user_defconfig}" >> "$GITHUB_ENV"
 
-      - name: Download toolchains
+      - name: Download latest Clang 20+ toolchain
         run: |
-          git clone --depth=1 https://github.com/kdrag0n/proton-clang.git toolchains/clang
+          mkdir -p toolchains/clang
+          cd toolchains/clang
+          bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") -S=latest
+          bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") --patch=glibc
 
       - name: Integrate SukiSU
         run: |
@@ -32,7 +35,6 @@ jobs:
       - name: Build kernel
         run: |
           cd kernel
-          sed -i 's/exit 1/true/g' Makefile
           export PATH="$GITHUB_WORKSPACE/toolchains/clang/bin:$PATH"
           export ARCH=arm64
           export SUBARCH=arm64
@@ -50,8 +52,7 @@ jobs:
             STRIP=llvm-strip \
             CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE=aarch64-linux-gnu- \
-            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-            KCFLAGS="-Wno-error"
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi-
 
       - name: Package artifacts
         run: |
