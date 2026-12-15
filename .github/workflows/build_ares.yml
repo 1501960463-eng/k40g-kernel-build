@@ -7,10 +7,12 @@ jobs:
     steps:
       - name: Enable Swap and install dependencies
         run: |
-          sudo fallocate -l 4G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+          sudo swapoff -a || true
+          sudo rm -f /swapfile || true
+          sudo dd if=/dev/zero of=/swapfile bs=1M count=4096 || true
+          sudo chmod 600 /swapfile || true
+          sudo mkswap /swapfile || true
+          sudo swapon /swapfile || true
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python2 python3 unzip wget zip zstd tar gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
 
