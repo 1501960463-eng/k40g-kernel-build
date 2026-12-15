@@ -1,18 +1,18 @@
-name: Build Redmi K40G (ares) KernelSU-Next
+name: Build Redmi K40G (ares) SukiSU
 
 on:
   workflow_dispatch:
     inputs:
       kernel_repo:
-        description: '内核源码仓库地址 (默认使用已适配 K40G 4.14.186 的源码)'
+        description: '内核源码仓库地址'
         required: true
-        default: 'https://github.com/AbzRaider/kernel_xiaomi_ares.git'
+        default: 'https://github.com/cooollawf/Redmi-ares-K40G-4.14.186-Stardust-Kernel-ReSukiSU.git'
       kernel_branch:
-        description: '内核源码分支名'
-        required: true
-        default: 'twelve'
+        description: '内核源码分支名 (留空则自动拉取默认分支)'
+        required: false
+        default: ''
       defconfig:
-        description: '设备配置文件 (常见: ares_defconfig 或 ares_user_defconfig)'
+        description: '设备配置文件 (如 ares_defconfig 或 ares_user_defconfig)'
         required: true
         default: 'ares_defconfig'
 
@@ -25,42 +25,46 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python2 python3 unzip wget zip
 
-      - name: 2. 拉取内核源码
+      - name: 2. 拉取内核源码 (修复 exit code 128)
         run: |
-          git clone --depth=1 -b "${{ github.event.inputs.kernel_branch }}" "${{ github.event.inputs.kernel_repo }}" kernel
+          if [ -n "${{ github.event.inputs.kernel_branch }}" ]; then
+            git clone --depth=1 -b "${{ github.event.inputs.kernel_branch }}" "${{ github.event.inputs.kernel_repo }}" kernel
+          else
+            git clone --depth=1 "${{ github.event.inputs.kernel_repo }}" kernel
+          fi
+
           cd kernel
-          # 检查 defconfig 是否存在，若不存在自动回退查找 ares 相关配置
-          if [ ! -f "arch/arm64/configs/${{ github.event.inputs.defconfig }}" ]; then
-            echo "未找到指定的 defconfig，列出可用配置："
-            ls arch/arm64/configs/*ares* || true
-            exit 1
+          TARGET_DEFCONFIG="${{ github.event.inputs.defconfig }}"
+          if [ ! -f "arch/arm64/configs/${TARGET_DEFCONFIG}" ]; then
+            echo "未找到 ${TARGET_DEFCONFIG}，尝试自动匹配 ares 配置："
+            FOUND_DEF=$(ls arch/arm64/configs/*ares* 2>/dev/null | head -n 1 | xargs basename || true)
+            if [ -n "$FOUND_DEF" ]; then
+              echo "自动选用: $FOUND_DEF"
+              echo "DEFCONFIG_NAME=$FOUND_DEF" >> "$GITHUB_ENV"
+            else
+              ls -la arch/arm64/configs/ | grep -iE "ares|mt6893|k40" || true
+              exit 1
+            fi
+          else
+            echo "DEFCONFIG_NAME=${TARGET_DEFCONFIG}" >> "$GITHUB_ENV"
           fi
 
       - name: 3. 下载 Clang 与 GCC 4.9 交叉编译工具链
         run: |
           mkdir -p toolchains/clang toolchains/gcc64 toolchains/gcc32
-          # 下载 AOSP Clang (r416183b / Clang 12，最适配 4.14 内核)
           wget -q https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android12-release/clang-r416183b.tar.gz -O clang.tar.gz
           tar -xzf clang.tar.gz -C toolchains/clang
           rm clang.tar.gz
-          # 下载 GCC 64位 & 32位 (联发科 4.14 必备)
           git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git toolchains/gcc64
           git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9.git toolchains/gcc32
 
-      - name: 4. 集成 KernelSU Next (Legacy 分支 + 自动应用 4.14 Manual Hook)
+      - name: 4. 集成 SukiSU (SukiSU-Nova builtin 分支)
         run: |
           cd kernel
-          # 拉取 KernelSU Next legacy 分支
-          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/legacy/kernel/setup.sh" | bash -s legacy
+          curl -LSs "https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/builtin/kernel/setup.sh" | bash -s builtin || \
+          curl -LSs "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/builtin/kernel/setup.sh" | bash -s builtin
 
-          # 自动应用 4.14 Non-GKI 手动 Hook 补丁 (避开联发科 KPROBES 死机问题)
-          curl -LSs "https://raw.githubusercontent.com/JackA1ltman/NonGKI_Kernel_Build/main/Patches/normal_patches.sh" -o normal_patches.sh || true
-          if [ -f normal_patches.sh ]; then
-            bash normal_patches.sh || echo "部分补丁可能已存在，继续检查配置..."
-          fi
-
-          # 写入 KernelSU 必需的内核配置项 (关闭 KPROBES，启用手动 Hook)
-          DEFCONFIG_PATH="arch/arm64/configs/${{ github.event.inputs.defconfig }}"
+          DEFCONFIG_PATH="arch/arm64/configs/${DEFCONFIG_NAME}"
           echo "" >> "$DEFCONFIG_PATH"
           echo "CONFIG_KSU=y" >> "$DEFCONFIG_PATH"
           echo "CONFIG_KSU_KPROBE_HOOK=n" >> "$DEFCONFIG_PATH"
@@ -76,7 +80,7 @@ jobs:
           export ARCH=arm64
           export SUBARCH=arm64
 
-          make O=out ARCH=arm64 "${{ github.event.inputs.defconfig }}"
+          make O=out ARCH=arm64 "${DEFCONFIG_NAME}"
 
           make -j$(nproc --all) O=out \
             ARCH=arm64 \
@@ -105,7 +109,6 @@ jobs:
           fi
           cp kernel/out/arch/arm64/boot/dtbo.img release/ 2>/dev/null || true
 
-          # 生成通用 AnyKernel3 刷机包
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
           rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/modules AnyKernel3/patch AnyKernel3/ramdisk
           cp release/Image.gz* AnyKernel3/
@@ -113,3 +116,10 @@ jobs:
           sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' AnyKernel3/anykernel.sh
           sed -i 's/is_slot_device=0;/is_slot_device=1;/g' AnyKernel3/anykernel.sh
           cd AnyKernel3
+          zip -r9 "$GITHUB_WORKSPACE/release/K40G-ares-4.14.186-SukiSU-AnyKernel3.zip" *
+
+      - name: 7. 上传编译产物供手机下载
+        uses: actions/upload-artifact@v4
+        with:
+          name: K40G-ares-SukiSU
+          path: release/*
