@@ -30,9 +30,11 @@ jobs:
           bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") -S=latest
           bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") --patch=glibc
 
-      - name: Integrate SukiSU
+      - name: Integrate SukiSU and fix missing headers
         run: |
           cd kernel
+          mkdir -p drivers/input/touchscreen/focaltech_spi/include/firmware
+          touch drivers/input/touchscreen/focaltech_spi/include/firmware/fw_sample.i
           rm -rf KernelSU drivers/kernelsu
           curl -LSs https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/builtin/kernel/setup.sh | bash -s builtin || curl -LSs https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/builtin/kernel/setup.sh | bash -s builtin
           DEFCONFIG_PATH="arch/arm64/configs/${DEFCONFIG_NAME}"
