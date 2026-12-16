@@ -5,14 +5,8 @@ workflow_dispatch:
 build:
 runs-on: ubuntu-22.04
 steps:
-- name: Setup swap and dependencies
+- name: Install dependencies
 run: |
-sudo swapoff -a || true
-sudo rm -f /swapfile || true
-sudo dd if=/dev/zero of=/swapfile bs=1M count=4096 || true
-sudo chmod 600 /swapfile || true
-sudo mkswap /swapfile || true
-sudo swapon /swapfile || true
 sudo apt-get update
 sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python2 python3 unzip wget zip zstd tar gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
 ​- name: Clone kernel
@@ -21,7 +15,7 @@ git clone --depth=1 https://github.com/cooollawf/Redmi-ares-K40G-4.14.186-Stardu
 cd kernel
 DEFCONFIG_NAME=(ls arch/arm64/configs/*ares* 2>/dev/null | head -n 1 | xargs basename)
 echo "DEFCONFIG_NAME={DEFCONFIG_NAME:-ares_user_defconfig}" >> "$GITHUB_ENV"
-​- name: Download clang
+​- name: Download toolchain
 run: |
 mkdir -p toolchains/clang
 cd toolchains/clang
