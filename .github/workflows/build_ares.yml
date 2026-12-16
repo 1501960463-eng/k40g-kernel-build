@@ -1,46 +1,53 @@
 name: Build Redmi K40G SukiSU
+
 on:
-workflow_dispatch:
+  workflow_dispatch:
+
 jobs:
-build:
-runs-on: ubuntu-22.04
-steps:
-- name: Enable Swap and install dependencies
-run: |
-sudo swapoff -a || true
-sudo rm -f /swapfile || true
-sudo dd if=/dev/zero of=/swapfile bs=1M count=4096 || true
-sudo chmod 600 /swapfile || true
-sudo mkswap /swapfile || true
-sudo swapon /swapfile || true
-sudo apt-get update
-sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python2 python3 unzip wget zip zstd tar gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
-​- name: Clone kernel source
-run: |
-git clone --depth=1 https://github.com/cooollawf/Redmi-ares-K40G-4.14.186-Stardust-Kernel-ReSukiSU.git kernel
-cd kernel
-DEFCONFIG_NAME=(ls arch/arm64/configs/*ares* 2>/dev/null | head -n 1 | xargs basename)
-echo "DEFCONFIG_NAME={DEFCONFIG_NAME:-ares_user_defconfig}" >> "$GITHUB_ENV"
-​- name: Download latest Clang 20+ toolchain
-run: |
-mkdir -p toolchains/clang
-cd toolchains/clang
-bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") -S=latest
-bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") --patch=glibc
-​- name: Integrate SukiSU and fix 4.14 compatibility
-run: |
-cd kernel
-mkdir -p drivers/input/touchscreen/focaltech_spi/include/firmware
-touch drivers/input/touchscreen/focaltech_spi/include/firmware/fw_sample.i
-rm -rf KernelSU drivers/kernelsu
-curl -LSs https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/builtin/kernel/setup.sh | bash -s builtin || curl -LSs https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/builtin/kernel/setup.sh | bash -s builtin
-​if [ -f "drivers/kernelsu/kernel_includes.h" ]; then
-sed -i 's/#include <linux/static_call.h>/#if __has_include(<linux/static_call.h>)\n#include <linux/static_call.h>\n#endif/g' drivers/kernelsu/kernel_includes.h
-python3 - << 'EOF'
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Enable Swap and install dependencies
+        run: |
+          sudo swapoff -a || true
+          sudo rm -f /swapfile || true
+          sudo dd if=/dev/zero of=/swapfile bs=1M count=4096 || true
+          sudo chmod 600 /swapfile || true
+          sudo mkswap /swapfile || true
+          sudo swapon /swapfile || true
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python2 python3 unzip wget zip zstd tar gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
+
+      - name: Clone kernel source
+        run: |
+          git clone --depth=1 https://github.com/cooollawf/Redmi-ares-K40G-4.14.186-Stardust-Kernel-ReSukiSU.git kernel
+          cd kernel
+          DEFCONFIG_NAME=$(ls arch/arm64/configs/*ares* 2>/dev/null | head -n 1 | xargs basename)
+          echo "DEFCONFIG_NAME=${DEFCONFIG_NAME:-ares_user_defconfig}" >> "$GITHUB_ENV"
+
+      - name: Download latest Clang toolchain
+        run: |
+          mkdir -p toolchains/clang
+          cd toolchains/clang
+          bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") -S=latest
+          bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") --patch=glibc
+
+      - name: Integrate SukiSU and fix 4.14 compatibility
+        run: |
+          cd kernel
+          mkdir -p drivers/input/touchscreen/focaltech_spi/include/firmware
+          touch drivers/input/touchscreen/focaltech_spi/include/firmware/fw_sample.i
+          rm -rf KernelSU drivers/kernelsu
+          curl -LSs https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/builtin/kernel/setup.sh | bash -s builtin || curl -LSs https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/builtin/kernel/setup.sh | bash -s builtin
+
+          if [ -f "drivers/kernelsu/kernel_includes.h" ]; then
+            sed -i 's/#include <linux\/static_call.h>/#if __has_include(<linux\/static_call.h>)\n#include <linux\/static_call.h>\n#endif/g' drivers/kernelsu/kernel_includes.h
+            python3 - << 'EOF'
 path = "drivers/kernelsu/kernel_includes.h"
 with open(path, "r", encoding="utf-8", errors="ignore") as f:
-src = f.read()
-​compat_block = """
+    src = f.read()
+
+compat_block = """
 #ifndef access_ok
 #define access_ok(type, addr, size) __range_ok((unsigned long)(addr), (size))
 #endif
@@ -60,73 +67,55 @@ src = f.read()
 static inline int __maybe_unused susfs_parse_priority_app_strings(void) { return 0; }
 static inline int __maybe_unused susfs_set_priority_uid_filter(void __user *arg) { (void)arg; return 0; }
 """
-​if "strncpy_from_user_nofault" not in src:
-src = src + "\n" + compat_block + "\n"
-with open(path, "w", encoding="utf-8") as f:
-f.write(src)
+
+if "strncpy_from_user_nofault" not in src:
+    src = src + "\n" + compat_block + "\n"
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(src)
 EOF
-fi
-​if [ -f "drivers/kernelsu/extension/kpm/kpm.c" ]; then
-python3 - << 'EOF'
+          fi
+
+          if [ -f "drivers/kernelsu/extension/kpm/kpm.c" ]; then
+            python3 - << 'EOF'
 path = "drivers/kernelsu/extension/kpm/kpm.c"
 with open(path, "r", encoding="utf-8", errors="ignore") as f:
-src = f.read()
+    src = f.read()
 src = src.replace(
-"if (!access_ok(u64_to_user_ptr(cmd.result_code), sizeof(result)))",
-"if (!access_ok(VERIFY_WRITE, u64_to_user_ptr(cmd.result_code), sizeof(result)))"
+    "if (!access_ok(u64_to_user_ptr(cmd.result_code), sizeof(result)))",
+    "if (!access_ok(VERIFY_WRITE, u64_to_user_ptr(cmd.result_code), sizeof(result)))"
 )
 with open(path, "w", encoding="utf-8") as f:
-f.write(src)
+    f.write(src)
 EOF
-fi
-​DEFCONFIG_PATH="arch/arm64/configs/${DEFCONFIG_NAME}"
-printf "\nCONFIG_KSU=y\nCONFIG_KSU_KPROBE_HOOK=n\nCONFIG_KPROBES=n\nCONFIG_OVERLAY_FS=y\nCONFIG_MODULES=y\nCONFIG_MODULE_UNLOAD=y\n" >> "$DEFCONFIG_PATH"
-​- name: Build kernel
-run: |
-cd kernel
-sed -i 's/exit 1/true/g' Makefile
-export PATH="$GITHUB_WORKSPACE/toolchains/clang/bin:$PATH"
-export ARCH=arm64
-export SUBARCH=arm64
-​make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang LD=ld.lld CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- "${DEFCONFIG_NAME}"
-make -j2 O=out 
-ARCH=arm64 
-SUBARCH=arm64 
-LLVM=1 
-LLVM_IAS=1 
-CC=clang 
-LD=ld.lld 
-AR=llvm-ar 
-NM=llvm-nm 
-OBJCOPY=llvm-objcopy 
-OBJDUMP=llvm-objdump 
-STRIP=llvm-strip 
-CLANG_TRIPLE=aarch64-linux-gnu- 
-CROSS_COMPILE=aarch64-linux-gnu- 
-CROSS_COMPILE_ARM32=arm-linux-gnueabi- 
-KCFLAGS="-Wno-error" || 
-make -j1 O=out 
-ARCH=arm64 
-SUBARCH=arm64 
-LLVM=1 
-LLVM_IAS=1 
-CC=clang 
-LD=ld.lld 
-AR=llvm-ar 
-NM=llvm-nm 
-OBJCOPY=llvm-objcopy 
-OBJDUMP=llvm-objdump 
-STRIP=llvm-strip 
-CLANG_TRIPLE=aarch64-linux-gnu- 
-CROSS_COMPILE=aarch64-linux-gnu- 
-CROSS_COMPILE_ARM32=arm-linux-gnueabi- 
-KCFLAGS="-Wno-error"
-​- name: Package artifacts
-run: |
-mkdir -p release
-cp kernel/out/arch/arm64/boot/Image.gz-dtb release/ 2>/dev/null || cp kernel/out/arch/arm64/boot/Image.gz release/
-cp kernel/out/arch/arm64/boot/dtbo.img release/ 2>/dev/null || true
-git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
-rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/modules AnyKernel3/patch AnyKernel3/ramdisk
-cp release/Image.gz* AnyKernel3/
-sed -
+          fi
+
+          DEFCONFIG_PATH="arch/arm64/configs/${DEFCONFIG_NAME}"
+          printf "\nCONFIG_KSU=y\nCONFIG_KSU_KPROBE_HOOK=n\nCONFIG_KPROBES=n\nCONFIG_OVERLAY_FS=y\nCONFIG_MODULES=y\nCONFIG_MODULE_UNLOAD=y\n" >> "$DEFCONFIG_PATH"
+
+      - name: Build kernel
+        run: |
+          cd kernel
+          sed -i 's/exit 1/true/g' Makefile
+          export PATH="$GITHUB_WORKSPACE/toolchains/clang/bin:$PATH"
+          export ARCH=arm64
+          export SUBARCH=arm64
+
+          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang LD=ld.lld CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- "${DEFCONFIG_NAME}"
+          make -j2 O=out \
+            ARCH=arm64 \
+            SUBARCH=arm64 \
+            LLVM=1 \
+            LLVM_IAS=1 \
+            CC=clang \
+            LD=ld.lld \
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            STRIP=llvm-strip \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            KCFLAGS="-Wno-error" || \
+          make -j1 O=out \
+            ARCH=arm64
