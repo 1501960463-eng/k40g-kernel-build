@@ -153,4 +153,5 @@ jobs:
           make "${make_args[@]}" "$DEFCONFIG_NAME"
 
           if ! make -j"$(nproc)" "${make_args[@]}" KCFLAGS=-Wno-error; then
-            make -j1
+            make -j1 "${make_args[@]}" KCFLAGS=-Wno-error
+          fi
