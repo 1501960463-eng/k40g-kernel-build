@@ -36,11 +36,8 @@ rm -rf KernelSU drivers/kernelsu
 curl -LSs https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/builtin/kernel/setup.sh | bash -s builtin || curl -LSs https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/builtin/kernel/setup.sh | bash -s builtin
 if [ -f "drivers/kernelsu/kernel_includes.h" ]; then
 sed -i 's/#include <linux/static_call.h>/#if __has_include(<linux/static_call.h>)\n#include <linux/static_call.h>\n#endif/g' drivers/kernelsu/kernel_includes.h
-python3 -c '
-p = "drivers/kernelsu/kernel_includes.h"
-s = open(p, encoding="utf-8", errors="ignore").read()
-add = """
-#ifndef access_ok
+cat << 'EOF' >> drivers/kernelsu/kernel_includes.h
+​#ifndef access_ok
 #define access_ok(type, addr, size) __range_ok((unsigned long)(addr), (size))
 #endif
 #ifndef kvcalloc
@@ -58,17 +55,10 @@ add = """
 #endif
 static inline int __maybe_unused susfs_parse_priority_app_strings(void) { return 0; }
 static inline int __maybe_unused susfs_set_priority_uid_filter(void __user *arg) { (void)arg; return 0; }
-"""
-if "strncpy_from_user_nofault" not in s:
-open(p, "w", encoding="utf-8").write(s + "\n" + add + "\n")
-'
+EOF
 fi
 if [ -f "drivers/kernelsu/extension/kpm/kpm.c" ]; then
-python3 -c '
-p = "drivers/kernelsu/extension/kpm/kpm.c"
-s = open(p, encoding="utf-8", errors="ignore").read()
-open(p, "w", encoding="utf-8").write(s.replace("if (!access_ok(u64_to_user_ptr(cmd.result_code), sizeof(result)))", "if (!access_ok(VERIFY_WRITE, u64_to_user_ptr(cmd.result_code), sizeof(result)))"))
-'
+sed -i 's/access_ok(u64_to_user_ptr(cmd.result_code), sizeof(result))/access_ok(VERIFY_WRITE, u64_to_user_ptr(cmd.result_code), sizeof(result))/g' drivers/kernelsu/extension/kpm/kpm.c
 fi
 DEFCONFIG_PATH="arch/arm64/configs/${DEFCONFIG_NAME}"
 printf "\nCONFIG_KSU=y\nCONFIG_KSU_KPROBE_HOOK=n\nCONFIG_KPROBES=n\nCONFIG_OVERLAY_FS=y\nCONFIG_MODULES=y\nCONFIG_MODULE_UNLOAD=y\n" >> "$DEFCONFIG_PATH"
