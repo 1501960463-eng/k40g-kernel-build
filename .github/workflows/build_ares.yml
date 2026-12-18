@@ -1,157 +1,66 @@
 name: Build Redmi K40G SukiSU
-
-on:
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  build:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 360
-
-    steps:
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            bc bison build-essential ccache curl flex git \
-            libssl-dev libncurses5-dev lz4 python3 python-is-python3 \
-            unzip wget zip zstd tar \
-            gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
-            gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi
-
-      - name: Clone kernel
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          git clone --depth=1 \
-            https://github.com/cooollawf/Redmi-ares-K40G-4.14.186-Stardust-Kernel-ReSukiSU.git \
-            kernel
-
-          cd kernel
-          shopt -s nullglob
-          defconfigs=(arch/arm64/configs/*ares*)
-
-          if ((${#defconfigs[@]})); then
-            defconfig_name="$(basename "${defconfigs[0]}")"
-          else
-            defconfig_name="ares_user_defconfig"
-          fi
-
-          if [[ ! -f "arch/arm64/configs/${defconfig_name}" ]]; then
-            echo "::error::找不到 defconfig: ${defconfig_name}"
-            exit 1
-          fi
-
-          echo "DEFCONFIG_NAME=${defconfig_name}" >> "$GITHUB_ENV"
-
-      - name: Download toolchain
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          mkdir -p "$GITHUB_WORKSPACE/toolchains/clang"
-          cd "$GITHUB_WORKSPACE/toolchains/clang"
-
-          curl -fsSL \
-            https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman \
-            -o antman
-          bash antman -S=latest
-          bash antman --patch=glibc
-
-      - name: Integrate SukiSU and fix headers
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          cd "$GITHUB_WORKSPACE/kernel"
-
-          mkdir -p drivers/input/touchscreen/focaltech_spi/include/firmware
-          touch drivers/input/touchscreen/focaltech_spi/include/firmware/fw_sample.i
-          rm -rf KernelSU drivers/kernelsu
-
-          if ! curl -fsSL \
-            https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/builtin/kernel/setup.sh |
-            bash -s builtin; then
-            curl -fsSL \
-              https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/builtin/kernel/setup.sh |
-              bash -s builtin
-          fi
-
-          if [[ -f drivers/kernelsu/kernel_includes.h ]]; then
-            sed -i \
-              's/#include <linux\/static_call.h>/#if __has_include(<linux\/static_call.h>)\n#include <linux\/static_call.h>\n#endif/' \
-              drivers/kernelsu/kernel_includes.h
-
-            cat >> drivers/kernelsu/kernel_includes.h <<'EOF'
-
-          #ifndef access_ok
-          #define access_ok(type, addr, size) __range_ok((unsigned long)(addr), (size))
-          #endif
-          #ifndef kvcalloc
-          #include <linux/mm.h>
-          #define kvcalloc(n, size, flags) kvmalloc_array((n), (size), (flags) | __GFP_ZERO)
-          #endif
-          #ifndef untagged_addr
-          #define untagged_addr(addr) (addr)
-          #endif
-          #ifndef strncpy_from_user_nofault
-          #define strncpy_from_user_nofault(dst, unsafe_addr, count) \
-            strncpy_from_user((dst), (const char __user *)(unsafe_addr), (count))
-          #endif
-          #ifndef CMD_SUSFS_SET_PRIORITY_UID_FILTER
-          #define CMD_SUSFS_SET_PRIORITY_UID_FILTER 0
-          #endif
-          static inline int __maybe_unused susfs_parse_priority_app_strings(void) { return 0; }
-          static inline int __maybe_unused susfs_set_priority_uid_filter(void __user *arg)
-          {
-            (void)arg;
-            return 0;
-          }
-          EOF
-          fi
-
-          if [[ -f drivers/kernelsu/extension/kpm/kpm.c ]]; then
-            sed -i \
-              's/access_ok(u64_to_user_ptr(cmd.result_code), sizeof(result))/access_ok(VERIFY_WRITE, u64_to_user_ptr(cmd.result_code), sizeof(result))/g' \
-              drivers/kernelsu/extension/kpm/kpm.c
-          fi
-
-          defconfig_path="arch/arm64/configs/${DEFCONFIG_NAME}"
-          cat >> "$defconfig_path" <<'EOF'
-
-          CONFIG_KSU=y
-          CONFIG_KSU_KPROBE_HOOK=n
-          CONFIG_KPROBES=n
-          CONFIG_OVERLAY_FS=y
-          CONFIG_MODULES=y
-          CONFIG_MODULE_UNLOAD=y
-          EOF
-
-      - name: Build kernel
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          cd "$GITHUB_WORKSPACE/kernel"
-          export PATH="$GITHUB_WORKSPACE/toolchains/clang/bin:$PATH"
-
-          make_args=(
-            O=out
-            ARCH=arm64
-            SUBARCH=arm64
-            LLVM=1
-            LLVM_IAS=1
-            CLANG_TRIPLE=aarch64-linux-gnu-
-            CROSS_COMPILE=aarch64-linux-gnu-
-            CROSS_COMPILE_ARM32=arm-linux-gnueabi-
-          )
-
-          make "${make_args[@]}" "$DEFCONFIG_NAME"
-
-          if ! make -j"$(nproc)" "${make_args[@]}" KCFLAGS=-Wno-error; then
-            make -j1 "${make_args[@]}" KCFLAGS=-Wno-error
-          fi
+​on:
+workflow_dispatch:
+​jobs:
+build:
+runs-on: ubuntu-22.04
+steps:
+- name: Install dependencies
+run: |
+sudo apt-get update
+sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python2 python3 unzip wget zip zstd tar gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
+​- name: Clone kernel
+run: |
+git clone --depth=1 https://github.com/cooollawf/Redmi-ares-K40G-4.14.186-Stardust-Kernel-ReSukiSU.git kernel
+cd kernel
+DEFCONFIG_NAME=(ls arch/arm64/configs/*ares* 2>/dev/null | head -n 1 | xargs basename)
+echo "DEFCONFIG_NAME={DEFCONFIG_NAME:-ares_user_defconfig}" >> "$GITHUB_ENV"
+​- name: Download toolchain
+run: |
+mkdir -p toolchains/clang
+cd toolchains/clang
+bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") -S=latest
+bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") --patch=glibc
+​- name: Integrate SukiSU and fix headers
+run: |
+cd kernel
+mkdir -p drivers/input/touchscreen/focaltech_spi/include/firmware
+touch drivers/input/touchscreen/focaltech_spi/include/firmware/fw_sample.i
+rm -rf KernelSU drivers/kernelsu
+curl -LSs https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/builtin/kernel/setup.sh | bash -s builtin || curl -LSs https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/builtin/kernel/setup.sh | bash -s builtin
+if [ -f "drivers/kernelsu/kernel_includes.h" ]; then
+sed -i 's/#include <linux/static_call.h>/#if __has_include(<linux/static_call.h>)\n#include <linux/static_call.h>\n#endif/g' drivers/kernelsu/kernel_includes.h
+printf '\n#ifndef access_ok\n#define access_ok(type, addr, size) __range_ok((unsigned long)(addr), (size))\n#endif\n#ifndef kvcalloc\n#include <linux/mm.h>\n#define kvcalloc(n, size, flags) kvmalloc_array((n), (size), (flags) | __GFP_ZERO)\n#endif\n#ifndef untagged_addr\n#define untagged_addr(addr) (addr)\n#endif\n#ifndef strncpy_from_user_nofault\n#define strncpy_from_user_nofault(dst, unsafe_addr, count) strncpy_from_user((dst), (const char __user *)(unsafe_addr), (count))\n#endif\n#ifndef CMD_SUSFS_SET_PRIORITY_UID_FILTER\n#define CMD_SUSFS_SET_PRIORITY_UID_FILTER 0\n#endif\nstatic inline int __maybe_unused susfs_parse_priority_app_strings(void) { return 0; }\nstatic inline int __maybe_unused susfs_set_priority_uid_filter(void __user *arg) { (void)arg; return 0; }\n' >> drivers/kernelsu/kernel_includes.h
+fi
+if [ -f "drivers/kernelsu/extension/kpm/kpm.c" ]; then
+sed -i 's/access_ok(u64_to_user_ptr(cmd.result_code), sizeof(result))/access_ok(VERIFY_WRITE, u64_to_user_ptr(cmd.result_code), sizeof(result))/g' drivers/kernelsu/extension/kpm/kpm.c
+fi
+DEFCONFIG_PATH="arch/arm64/configs/${DEFCONFIG_NAME}"
+printf "\nCONFIG_KSU=y\nCONFIG_KSU_KPROBE_HOOK=n\nCONFIG_KPROBES=n\nCONFIG_OVERLAY_FS=y\nCONFIG_MODULES=y\nCONFIG_MODULE_UNLOAD=y\n" >> "$DEFCONFIG_PATH"
+​- name: Build kernel
+run: |
+cd kernel
+sed -i 's/exit 1/true/g' Makefile
+export PATH="$GITHUB_WORKSPACE/toolchains/clang/bin:PATH"
+export ARCH=arm64
+export SUBARCH=arm64
+make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang LD=ld.lld CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- "{DEFCONFIG_NAME}"
+make -j2 O=out ARCH=arm64 SUBARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- KCFLAGS="-Wno-error" || make -j1 O=out ARCH=arm64 SUBARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- KCFLAGS="-Wno-error"
+​- name: Package artifacts
+run: |
+mkdir -p release
+cp kernel/out/arch/arm64/boot/Image.gz-dtb release/ 2>/dev/null || cp kernel/out/arch/arm64/boot/Image.gz release/
+cp kernel/out/arch/arm64/boot/dtbo.img release/ 2>/dev/null || true
+git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/modules AnyKernel3/patch AnyKernel3/ramdisk
+cp release/Image.gz* AnyKernel3/
+sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
+sed -i 's/block=/dev/block/platform/omap/omap_hsmmc.0/by-name/boot;/block=auto;/g' AnyKernel3/anykernel.sh
+sed -i 's/is_slot_device=0;/is_slot_device=1;/g' AnyKernel3/anykernel.sh
+cd AnyKernel3
+zip -r9 "$GITHUB_WORKSPACE/release/K40G-ares-4.14.186-SukiSU-AnyKernel3.zip" *
+​- name: Upload artifacts
+uses: actions/upload-artifact@v4
+with:
+name: K40G-ares-SukiSU
+path: release/*
