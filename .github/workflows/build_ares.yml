@@ -33,6 +33,13 @@ jobs:
           touch drivers/input/touchscreen/focaltech_spi/include/firmware/fw_sample.i
           rm -rf KernelSU drivers/kernelsu
           curl -LSs https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/builtin/kernel/setup.sh | bash -s builtin || curl -LSs https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/builtin/kernel/setup.sh | bash -s builtin
+          if [ -f "drivers/kernelsu/kernel_includes.h" ]; then
+            sed -i 's|#include <linux/static_call.h>|/* static_call.h removed */|g' drivers/kernelsu/kernel_includes.h
+            echo "I2lmbmRlZiBhY2Nlc3Nfb2sKI2RlZmluZSBhY2Nlc3Nfb2sodHlwZSwgYWRkciwgc2l6ZSkgX19yYW5nZV9vaygodW5zaWduZWQgbG9uZykoYWRkciksIChzaXplKSkKI2VuZGlmCiNpZm5kZWYga3ZjYWxsb2MKI2luY2x1ZGUgPGxpbnV4L21tLmg+CiNkZWZpbmUga3ZjYWxsb2Mobiwgc2l6ZSwgZmxhZ3MpIGt2bWFsbG9jX2FycmF5KChuKSwgKHNpemUpLCAoZmxhZ3MpIHwgX19HRlBfWkVSTykKI2VuZGlmCiNpZm5kZWYgdW50YWdnZWRfYWRkcgojZGVmaW5lIHVudGFnZ2VkX2FkZHIoYWRkcikgKGFkZHIpCiNlbmRpZgojaWZuZGVmIHN0cm5jcHlfZnJvbV91c2VyX25vZmF1bHQKI2RlZmluZSBzdHJuY3B5X2Zyb21fdXNlcl9ub2ZhdWx0KGRzdCwgdW5zYWZlX2FkZHIsIGNvdW50KSBzdHJuY3B5X2Zyb21fdXNlcigoZHN0KSwgKGNvbnN0IGNoYXIgX191c2VyICopKHVuc2FmZV9hZGRyKSwgKGNvdW50KSkKI2VuZGlmCiNpZm5kZWYgQ01EX1NVU0ZTX1NFVF9QUklPUklUWV9VSURfRklMVEVSCiNkZWZpbmUgQ01EX1NVU0ZTX1NFVF9QUklPUklUWV9VSURfRklMVEVSIDAKI2VuZGlmCnN0YXRpYyBpbmxpbmUgaW50IF9fbWF5YmVfdW51c2VkIHN1c2ZzX3BhcnNlX3ByaW9yaXR5X2FwcF9zdHJpbmdzKHZvaWQpIHsgcmV0dXJuIDA7IH0Kc3RhdGljIGlubGluZSBpbnQgX19tYXliZV91bnVzZWQgc3VzZnNfc2V0X3ByaW9yaXR5X3VpZF9maWx0ZXIodm9pZCBfX3VzZXIgKmFyZykgeyAodm9pZClhcmc7IHJldHVybiAwOyB9Cg==" | base64 -d >> drivers/kernelsu/kernel_includes.h
+          fi
+          if [ -f "drivers/kernelsu/extension/kpm/kpm.c" ]; then
+            sed -i 's|!access_ok(u64_to_user_ptr(cmd.result_code), sizeof(result))|!access_ok(VERIFY_WRITE, u64_to_user_ptr(cmd.result_code), sizeof(result))|g' drivers/kernelsu/extension/kpm/kpm.c
+          fi
           echo "CONFIG_KSU=y" >> arch/arm64/configs/$DEFCONFIG_NAME
           echo "CONFIG_KSU_KPROBE_HOOK=n" >> arch/arm64/configs/$DEFCONFIG_NAME
           echo "CONFIG_KPROBES=n" >> arch/arm64/configs/$DEFCONFIG_NAME
@@ -56,13 +63,4 @@ jobs:
           cp kernel/out/arch/arm64/boot/Image.gz-dtb release/ 2>/dev/null || cp kernel/out/arch/arm64/boot/Image.gz release/
           cp kernel/out/arch/arm64/boot/dtbo.img release/ 2>/dev/null || true
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
-          rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/modules AnyKernel3/patch AnyKernel3/ramdisk
-          cp release/Image.gz* AnyKernel3/
-          cd AnyKernel3
-          zip -r9 $GITHUB_WORKSPACE/release/K40G-ares-4.14.186-SukiSU-AnyKernel3.zip *
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: K40G-ares-SukiSU
-          path: release/*
+          rm 
